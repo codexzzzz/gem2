@@ -1,0 +1,56 @@
+
+name: Build Gem Wallet iOS
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install unzip and just
+        run: |
+          brew install just
+
+      - name: Extract project
+        run: |
+          unzip -q gem-wallet-demo-modified.zip -d source
+          ls source
+
+      - name: Locate project
+        run: |
+          PROJECT=$(find source -name Gem.xcodeproj -type d | head -n 1)
+          echo "PROJECT_DIR=$(dirname "$PROJECT")" >> "$GITHUB_ENV"
+          echo "Found: $PROJECT"
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install iOS targets
+        working-directory: ${{ env.PROJECT_DIR }}/ios
+        run: just install-toolchains
+
+      - name: Generate Gemstone
+        working-directory: ${{ env.PROJECT_DIR }}/ios
+        run: just generate-stone release
+
+      - name: Resolve packages
+        working-directory: ${{ env.PROJECT_DIR }}/ios
+        run: just spm-resolve
+
+      - name: Build unsigned IPA archive
+        working-directory: ${{ env.PROJECT_DIR }}/ios
+        run: just archive-release
+
+      - name: Upload build output
+        uses: actions/upload-artifact@v4
+        with:
+          name: gem-wallet-build
+          path: |
+            ${{ env.PROJECT_DIR }}/ios/build/
+            ${{ env.PROJECT_DIR }}/ios/*.xcarchive
+          if-no-files-found: warn
